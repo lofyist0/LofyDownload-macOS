@@ -1,0 +1,18 @@
+[package]
+name = "bridge"
+version = "3.2.0"
+edition = "2024"
+publish = false
+description = "Pure Rust Chrome Native Messaging host for LofyDownloader (Bridge.exe)"
+
+[[bin]]
+name = "bridge"
+path = "src/main.rs"
+
+[dependencies]
+lofy-bridge-core = { path = "../lofy-bridge-core" }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[workspace]

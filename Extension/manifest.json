@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "LofyDownloader",
+  "version": "3.2.0",
+  "description": "Send videos, music and images to LofyDownloader for Windows.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwYeirbLnb93TC3cS2hKBPg8YH0YLc7YoZZXVs9gj280NYLVDC3jBcYlt9bo5Y/xD7bTyyarT+Sh9r+Z/f2iJYqRhTlKJeYa2zHSjXHCMJWlij9OeGyzfT6z+Ds3IOwPGRu0WxSjk9bTTEw6dKWdVs6S+CcRw+6iCPASPdLz8CmcrAyQV7x9XYV72Wb5Tsl3FsDZirSSXWQiL89hX3tlPnnAU/fYqh/nWUV8fy7JvbV3P22sMCbGXWwMRD8FldTh17IJtr5yREP4lsvW8y8aAPLpDnZGkEViwfFdSKn1PIsGPcMBRsPWg2J1wdlhmwSdWhrZfHjoxRqH11CB2P7PiHQIDAQAB",
+  "icons": {
+    "16": "16.png",
+    "32": "32.png",
+    "48": "48.png",
+    "128": "128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "16.png",
+      "32": "32.png",
+      "48": "48.png",
+      "128": "128.png"
+    }
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging",
+    "storage",
+    "webRequest"
+  ],
+  "host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "optional_permissions": [
+    "webNavigation"
+  ]
+}

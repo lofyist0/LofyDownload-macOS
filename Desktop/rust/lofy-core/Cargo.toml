@@ -1,0 +1,27 @@
+[package]
+name = "lofy-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Pure Rust port of LofyDownload Core.cs, Updates.cs, and Channel.cs"
+
+[dependencies]
+base64 = "0.22"
+chrono = "0.4"
+html-escape = "0.2"
+regex = "1"
+rsa = { version = "0.9", features = ["sha2"] }
+serde_json = "1"
+sha2 = "0.10"
+ureq = "2.12"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
