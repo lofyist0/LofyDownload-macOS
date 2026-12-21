@@ -384,6 +384,7 @@ fn run_download_job(
 pub enum UpdateEvent {
     Status(String),
     AvailablePrompt { note: ReleaseNote, changes: String },
+    #[cfg_attr(not(windows), allow(dead_code))]
     LaunchUpgradeAndExit,
     Finished,
 }
