@@ -1,6 +1,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Maximum valid theme/accent index (`0..=8` anime, `9` classic, `10..=16` ColorHunt).
+pub const MAX_THEME_INDEX: i32 = 16;
+
 /// Returns the platform-standard `LofyDownload/appearance.txt` path when available.
 pub fn default_appearance_path() -> Option<PathBuf> {
     #[cfg(windows)]
@@ -59,7 +62,7 @@ fn parse_appearance(raw: &str) -> [i32; 2] {
     let Ok(accent) = second.trim().parse::<i32>() else {
         return [0, -1];
     };
-    if (0..=9).contains(&theme) && (-1..=9).contains(&accent) {
+    if (0..=MAX_THEME_INDEX).contains(&theme) && (-1..=MAX_THEME_INDEX).contains(&accent) {
         [theme, accent]
     } else {
         [0, -1]
@@ -75,9 +78,11 @@ mod tests {
         assert_eq!(parse_appearance("3,6"), [3, 6]);
         assert_eq!(parse_appearance("\u{feff} 9 , -1 \r\n"), [9, -1]);
         assert_eq!(parse_appearance("0,-1"), [0, -1]);
-        assert_eq!(parse_appearance("10,0"), [0, -1]);
+        assert_eq!(parse_appearance("10,-1"), [10, -1]);
+        assert_eq!(parse_appearance("16,12"), [16, 12]);
+        assert_eq!(parse_appearance("17,0"), [0, -1]);
         assert_eq!(parse_appearance("0,-2"), [0, -1]);
-        assert_eq!(parse_appearance("0,10"), [0, -1]);
+        assert_eq!(parse_appearance("0,17"), [0, -1]);
         assert_eq!(parse_appearance("bad"), [0, -1]);
         assert_eq!(parse_appearance(""), [0, -1]);
     }

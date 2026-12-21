@@ -18,8 +18,9 @@ use crate::runtime::{
     spawn_update_check, spawn_update_install, DownloadEvent, DownloadManager, UpdateEvent,
 };
 use crate::themes::{
-    compute_palette, crop_banner, crop_portrait, load_appearance, save_appearance,
-    theme_panel_color, theme_swatch_color, waveform_bars, ThemePalette, THEME_ELEMENTS,
+    colorhunt_swatches, compute_palette, crop_banner, crop_portrait, load_appearance,
+    save_appearance, theme_panel_color, theme_swatch_color, waveform_bars, ThemePalette,
+    ANIME_THEME_COUNT, CLASSIC_THEME_INDEX, COLORHUNT_START_INDEX, THEME_COUNT, THEME_ELEMENTS,
     THEME_NAMES,
 };
 
@@ -193,8 +194,8 @@ impl LofyApp {
     }
 
     fn apply_theme(&mut self, ctx: &egui::Context, pick: usize, custom: i32, save: bool) {
-        self.theme = pick.min(9);
-        self.accent = custom.clamp(-1, 9);
+        self.theme = pick.min(THEME_COUNT - 1);
+        self.accent = custom.clamp(-1, (THEME_COUNT - 1) as i32);
         self.palette = compute_palette(self.theme, self.accent);
 
         let mut visuals = ctx.style().visuals.clone();
@@ -534,8 +535,8 @@ impl LofyApp {
         let palette = self.palette;
         let container_rect = ui.available_rect_before_wrap();
 
-        // Background banner spanning header + top edge of card (themes 0..9).
-        if self.theme < 9 {
+        // Background banner spanning header + top edge of card (anime themes 0..9).
+        if self.theme < ANIME_THEME_COUNT {
             if let Some(tex) = self.banner_texture(ctx, self.theme) {
                 let hero_rect = Rect::from_min_size(
                     Pos2::new(container_rect.left(), container_rect.top() - 28.0),
@@ -636,8 +637,8 @@ impl LofyApp {
     fn render_header(&mut self, ui: &mut egui::Ui, header_rect: Rect) {
         let palette = self.palette;
 
-        // Classic waveform art (theme 9)
-        if self.theme == 9 {
+        // Waveform header art for non-anime themes (Classic + ColorHunt).
+        if self.theme >= ANIME_THEME_COUNT {
             let art_origin = Pos2::new(
                 header_rect.right() - 64.0 - 236.0,
                 header_rect.center().y - 85.0 * 0.5,
@@ -1158,7 +1159,7 @@ impl LofyApp {
             )
             .clicked()
             {
-                self.apply_theme(ctx, 9, -1, true);
+                self.apply_theme(ctx, CLASSIC_THEME_INDEX, -1, true);
             }
         });
 
@@ -1242,18 +1243,135 @@ impl LofyApp {
                 );
                 ui.add_space(16.0);
 
-                // Themes section (3x3 Hashira portrait grid)
+                let avail_w = ui.available_width();
+                let gap = 8.0;
+                let mut picked_theme: Option<usize> = None;
+
+                // Non-anime ColorHunt palettes (4 in row 1, 3 in row 2)
                 ui.label(
-                    RichText::new("Themes")
+                    RichText::new("Color Palettes · ColorHunt")
                         .font(font_semibold(15.0))
                         .color(palette.accent),
                 );
                 ui.add_space(8.0);
 
-                let avail_w = ui.available_width();
-                let gap = 8.0;
+                let colorhunt_rows: [&[usize]; 2] = [&[10, 11, 12, 13], &[14, 15, 16]];
+                for row_indices in colorhunt_rows {
+                    let cols = row_indices.len() as f32;
+                    let ch_card_w = ((avail_w - gap * (cols - 1.0)) / cols).max(120.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = gap;
+                        for &idx in row_indices {
+                            debug_assert!((COLORHUNT_START_INDEX..THEME_COUNT).contains(&idx));
+                            let (rect, resp) =
+                                ui.allocate_exact_size(Vec2::new(ch_card_w, 96.0), Sense::click());
+                            let alpha = hover_press_alpha(&resp);
+                            let is_selected = idx == self.theme;
+                            ui.painter().rect_filled(
+                                rect,
+                                CornerRadius::same(11),
+                                apply_alpha(theme_panel_color(idx), alpha),
+                            );
+                            let border_stroke = if is_selected {
+                                Stroke::new(1.6_f32, palette.accent)
+                            } else {
+                                Stroke::new(1.0_f32, palette.edge)
+                            };
+                            ui.painter().rect_stroke(
+                                rect,
+                                CornerRadius::same(11),
+                                border_stroke,
+                                egui::StrokeKind::Inside,
+                            );
+
+                            if let Some(swatches) = colorhunt_swatches(idx) {
+                                let strip = Rect::from_min_max(
+                                    Pos2::new(rect.left() + 8.0, rect.top() + 8.0),
+                                    Pos2::new(rect.right() - 8.0, rect.top() + 46.0),
+                                );
+                                let seg_w = strip.width() / 4.0;
+                                for (s_idx, color) in swatches.into_iter().enumerate() {
+                                    let seg = Rect::from_min_max(
+                                        Pos2::new(strip.left() + seg_w * s_idx as f32, strip.top()),
+                                        Pos2::new(
+                                            strip.left() + seg_w * (s_idx + 1) as f32,
+                                            strip.bottom(),
+                                        ),
+                                    );
+                                    let cr = match s_idx {
+                                        0 => CornerRadius {
+                                            nw: 7,
+                                            sw: 7,
+                                            ne: 0,
+                                            se: 0,
+                                        },
+                                        3 => CornerRadius {
+                                            nw: 0,
+                                            sw: 0,
+                                            ne: 7,
+                                            se: 7,
+                                        },
+                                        _ => CornerRadius::ZERO,
+                                    };
+                                    ui.painter().rect_filled(seg, cr, apply_alpha(color, alpha));
+                                }
+                                ui.painter().rect_stroke(
+                                    strip,
+                                    CornerRadius::same(7),
+                                    Stroke::new(0.8_f32, Color32::from_white_alpha(28)),
+                                    egui::StrokeKind::Inside,
+                                );
+                            }
+
+                            ui.painter().text(
+                                Pos2::new(rect.center().x, rect.bottom() - 28.0),
+                                egui::Align2::CENTER_CENTER,
+                                THEME_NAMES[idx],
+                                font_semibold(13.0),
+                                apply_alpha(BODY_TEXT_COLOR, alpha),
+                            );
+                            ui.painter().text(
+                                Pos2::new(rect.center().x, rect.bottom() - 12.0),
+                                egui::Align2::CENTER_CENTER,
+                                THEME_ELEMENTS[idx],
+                                FontId::proportional(11.5),
+                                apply_alpha(theme_swatch_color(idx), alpha),
+                            );
+
+                            if is_selected {
+                                let badge_center =
+                                    Pos2::new(rect.right() - 17.0, rect.top() + 17.0);
+                                ui.painter().circle_filled(
+                                    badge_center,
+                                    9.5,
+                                    Color32::from_rgba_unmultiplied(10, 10, 16, 200),
+                                );
+                                draw_checkmark(ui.painter(), badge_center, 11.0, palette.accent);
+                            }
+
+                            let tip = format!(
+                                "{} • {} (colorhunt.co)",
+                                THEME_NAMES[idx], THEME_ELEMENTS[idx]
+                            );
+                            if resp.on_hover_text(tip).clicked() {
+                                picked_theme = Some(idx);
+                            }
+                        }
+                    });
+                    ui.add_space(gap);
+                }
+
+                ui.add_space(8.0);
+
+                // Anime Themes section (3x3 Hashira portrait grid)
+                ui.label(
+                    RichText::new("Anime Themes")
+                        .font(font_semibold(15.0))
+                        .color(palette.accent),
+                );
+                ui.add_space(8.0);
+
                 let card_w = ((avail_w - gap * 2.0) / 3.0).max(160.0);
-                let mut picked_theme: Option<usize> = None;
 
                 for row in 0..3 {
                     ui.horizontal(|ui| {
@@ -1342,7 +1460,7 @@ impl LofyApp {
                         let label = if self.accent < 0 {
                             "Match theme"
                         } else {
-                            THEME_ELEMENTS[(self.accent as usize).min(9)]
+                            THEME_ELEMENTS[(self.accent as usize).min(THEME_COUNT - 1)]
                         };
                         ui.label(RichText::new(label).size(14.0).color(palette.accent));
                     });
@@ -1350,8 +1468,8 @@ impl LofyApp {
                 ui.add_space(6.0);
 
                 let mut picked_accent: Option<i32> = None;
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 7.0;
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(7.0, 7.0);
                     let (auto_rect, auto_resp) =
                         ui.allocate_exact_size(Vec2::new(72.0, 34.0), Sense::click());
                     let auto_alpha = hover_press_alpha(&auto_resp);

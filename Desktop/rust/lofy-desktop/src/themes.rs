@@ -7,8 +7,17 @@ use std::path::Path;
 use eframe::egui::{Color32, ColorImage, IconData};
 use image::ImageFormat;
 
-/// Display names for the 10 built-in themes (9 Hashira themes + Classic).
-pub const THEME_NAMES: [&str; 10] = [
+/// Total built-in themes (`0..=8` Hashira anime, `9` Classic, `10..=16` ColorHunt).
+pub const THEME_COUNT: usize = 17;
+/// Number of Hashira anime themes with character banners/portraits (`0..9`).
+pub const ANIME_THEME_COUNT: usize = 9;
+/// Index of the Classic purple theme.
+pub const CLASSIC_THEME_INDEX: usize = 9;
+/// Starting index of the 7 non-anime ColorHunt palettes (`10..17`).
+pub const COLORHUNT_START_INDEX: usize = 10;
+
+/// Display names for the 17 built-in themes.
+pub const THEME_NAMES: [&str; THEME_COUNT] = [
     "Giyu Tomioka",
     "Kyojuro Rengoku",
     "Shinobu Kocho",
@@ -19,11 +28,19 @@ pub const THEME_NAMES: [&str; 10] = [
     "Sanemi Shinazugawa",
     "Obanai Iguro",
     "Classic",
+    "Deep Ocean",
+    "Sunset Retro",
+    "Emerald Forest",
+    "Crimson Rose",
+    "Midnight Indigo",
+    "Cyberpunk Neon",
+    "Warm Espresso",
 ];
 
 /// Element/color labels for each theme and accent swatch.
-pub const THEME_ELEMENTS: [&str; 10] = [
+pub const THEME_ELEMENTS: [&str; THEME_COUNT] = [
     "Water", "Flame", "Insect", "Sound", "Love", "Mist", "Stone", "Wind", "Serpent", "Purple",
+    "Cyan", "Amber", "Jade", "Rose", "Cobalt", "Magenta", "Gold",
 ];
 
 /// Computed brush palette for the active theme and accent selection.
@@ -48,8 +65,8 @@ pub struct ThemePalette {
 
 type Rgb = [u8; 3];
 
-/// `[base, panel, bright, gradient_from, gradient_to]` per theme (`App.cs:21-31`).
-const PALETTES: [[Rgb; 5]; 10] = [
+/// `[base, panel, bright, gradient_from, gradient_to]` per theme (`0..=9` original + `10..=16` ColorHunt).
+const PALETTES: [[Rgb; 5]; THEME_COUNT] = [
     [
         [0x08, 0x0F, 0x1D],
         [0x11, 0x1F, 0x34],
@@ -120,6 +137,108 @@ const PALETTES: [[Rgb; 5]; 10] = [
         [0x72, 0x43, 0xEB],
         [0x91, 0x49, 0xD7],
     ],
+    // 10: Deep Ocean — https://colorhunt.co/palette/0b132b1c25413a506b5bc0be
+    [
+        [0x0B, 0x13, 0x2B],
+        [0x1C, 0x25, 0x41],
+        [0x5B, 0xC0, 0xBE],
+        [0x3A, 0x50, 0x6B],
+        [0x2F, 0x8F, 0x9D],
+    ],
+    // 11: Sunset Retro — https://colorhunt.co/palette/f259125c3e94412b6b211832
+    [
+        [0x21, 0x18, 0x32],
+        [0x2F, 0x20, 0x4D],
+        [0xF2, 0x59, 0x12],
+        [0xC4, 0x41, 0x0A],
+        [0x5C, 0x3E, 0x94],
+    ],
+    // 12: Emerald Forest — https://colorhunt.co/palette/091413285a48408a71b0e4cc
+    [
+        [0x09, 0x14, 0x13],
+        [0x15, 0x2C, 0x26],
+        [0xB0, 0xE4, 0xCC],
+        [0x28, 0x5A, 0x48],
+        [0x40, 0x8A, 0x71],
+    ],
+    // 13: Crimson Rose — https://colorhunt.co/palette/3a0519670d2fa53860ef88ad
+    [
+        [0x1E, 0x05, 0x10],
+        [0x3A, 0x05, 0x19],
+        [0xEF, 0x88, 0xAD],
+        [0x67, 0x0D, 0x2F],
+        [0xA5, 0x38, 0x60],
+    ],
+    // 14: Midnight Indigo — https://colorhunt.co/palette/0915401b2cc17692ffabd2fa
+    [
+        [0x09, 0x15, 0x40],
+        [0x12, 0x21, 0x5C],
+        [0x76, 0x92, 0xFF],
+        [0x1B, 0x2C, 0xC1],
+        [0x4D, 0x6B, 0xFF],
+    ],
+    // 15: Cyberpunk Neon — https://colorhunt.co/palette/2e0249570a57a91079f806cc
+    [
+        [0x1A, 0x04, 0x2B],
+        [0x2E, 0x02, 0x49],
+        [0xF8, 0x06, 0xCC],
+        [0x57, 0x0A, 0x57],
+        [0xA9, 0x10, 0x79],
+    ],
+    // 16: Warm Espresso — https://colorhunt.co/palette/29000187431dc87941dbcbbd
+    [
+        [0x1A, 0x09, 0x08],
+        [0x2B, 0x14, 0x10],
+        [0xDB, 0xCB, 0xBD],
+        [0x87, 0x43, 0x1D],
+        [0xC8, 0x79, 0x41],
+    ],
+];
+
+/// Exact 4-swatch ColorHunt palettes displayed on the non-anime theme cards (`10..=16`).
+const COLORHUNT_SWATCHES: [[Rgb; 4]; 7] = [
+    [
+        [0x0B, 0x13, 0x2B],
+        [0x1C, 0x25, 0x41],
+        [0x3A, 0x50, 0x6B],
+        [0x5B, 0xC0, 0xBE],
+    ],
+    [
+        [0x21, 0x18, 0x32],
+        [0x41, 0x2B, 0x6B],
+        [0x5C, 0x3E, 0x94],
+        [0xF2, 0x59, 0x12],
+    ],
+    [
+        [0x09, 0x14, 0x13],
+        [0x28, 0x5A, 0x48],
+        [0x40, 0x8A, 0x71],
+        [0xB0, 0xE4, 0xCC],
+    ],
+    [
+        [0x3A, 0x05, 0x19],
+        [0x67, 0x0D, 0x2F],
+        [0xA5, 0x38, 0x60],
+        [0xEF, 0x88, 0xAD],
+    ],
+    [
+        [0x09, 0x15, 0x40],
+        [0x1B, 0x2C, 0xC1],
+        [0x76, 0x92, 0xFF],
+        [0xAB, 0xD2, 0xFA],
+    ],
+    [
+        [0x2E, 0x02, 0x49],
+        [0x57, 0x0A, 0x57],
+        [0xA9, 0x10, 0x79],
+        [0xF8, 0x06, 0xCC],
+    ],
+    [
+        [0x29, 0x00, 0x01],
+        [0x87, 0x43, 0x1D],
+        [0xC8, 0x79, 0x41],
+        [0xDB, 0xCB, 0xBD],
+    ],
 ];
 
 const WHITE: Rgb = [255, 255, 255];
@@ -175,13 +294,13 @@ fn blend_rgb(a: Rgb, b: Rgb, t: f64) -> Rgb {
     ]
 }
 
-/// Computes the full `ThemePalette` for `theme` (`0..=9`) and `accent` (`< 0` matches `theme`).
+/// Computes the full `ThemePalette` for `theme` (`0..=16`) and `accent` (`< 0` matches `theme`).
 pub fn compute_palette(theme: usize, accent: i32) -> ThemePalette {
-    let theme = theme.min(9);
+    let theme = theme.min(THEME_COUNT - 1);
     let accent_idx = if accent < 0 {
         theme
     } else {
-        (accent as usize).min(9)
+        (accent as usize).min(THEME_COUNT - 1)
     };
 
     let bg = PALETTES[theme];
@@ -190,7 +309,7 @@ pub fn compute_palette(theme: usize, accent: i32) -> ThemePalette {
     let panel_rgb = bg[1];
     let bright_rgb = a[2];
 
-    let (field_a, tab_off_a, tab_on_a) = if theme == 9 {
+    let (field_a, tab_off_a, tab_on_a) = if theme >= ANIME_THEME_COUNT {
         (255, 255, 255)
     } else {
         (132, 166, 204)
@@ -215,14 +334,21 @@ pub fn compute_palette(theme: usize, accent: i32) -> ThemePalette {
     }
 }
 
-/// Returns the accent swatch color for theme index `idx` (clamped to `0..=9`).
+/// Returns the accent swatch color for theme index `idx` (clamped to `0..=16`).
 pub fn theme_swatch_color(idx: usize) -> Color32 {
-    rgb(PALETTES[idx.min(9)][2])
+    rgb(PALETTES[idx.min(THEME_COUNT - 1)][2])
 }
 
-/// Returns the panel background color for theme index `idx` (clamped to `0..=9`).
+/// Returns the panel background color for theme index `idx` (clamped to `0..=16`).
 pub fn theme_panel_color(idx: usize) -> Color32 {
-    rgb(PALETTES[idx.min(9)][1])
+    rgb(PALETTES[idx.min(THEME_COUNT - 1)][1])
+}
+
+/// Returns the exact 4 ColorHunt hex colors for non-anime themes `10..=16`.
+pub fn colorhunt_swatches(theme_idx: usize) -> Option<[Color32; 4]> {
+    let offset = theme_idx.checked_sub(COLORHUNT_START_INDEX)?;
+    let group = COLORHUNT_SWATCHES.get(offset)?;
+    Some([rgb(group[0]), rgb(group[1]), rgb(group[2]), rgb(group[3])])
 }
 
 /// Loads `(theme, accent)` from `path`, falling back to `(0, -1)` if missing or invalid.
@@ -240,7 +366,8 @@ pub fn load_appearance(path: &Path) -> (usize, i32) {
     let (Ok(t), Ok(a)) = (t_str.trim().parse::<i32>(), a_str.trim().parse::<i32>()) else {
         return (0, -1);
     };
-    if (0..=9).contains(&t) && (-1..=9).contains(&a) {
+    let max_idx = (THEME_COUNT - 1) as i32;
+    if (0..=max_idx).contains(&t) && (-1..=max_idx).contains(&a) {
         (t as usize, a)
     } else {
         (0, -1)
@@ -461,8 +588,28 @@ mod tests {
         assert_eq!(giyu.tab_on.a(), 204);
 
         let clamped = compute_palette(99, -5);
-        assert_eq!(clamped.base, classic.base);
-        assert_eq!(clamped.accent, classic.accent);
+        assert_eq!(clamped.base, Color32::from_rgb(0x1A, 0x09, 0x08));
+        assert_eq!(clamped.accent, Color32::from_rgb(0xDB, 0xCB, 0xBD));
+
+        let ocean = compute_palette(10, -1);
+        assert_eq!(ocean.base, Color32::from_rgb(0x0B, 0x13, 0x2B));
+        assert_eq!(ocean.panel, Color32::from_rgb(0x1C, 0x25, 0x41));
+        assert_eq!(ocean.accent, Color32::from_rgb(0x5B, 0xC0, 0xBE));
+        assert_eq!(ocean.field.a(), 255);
+        assert_eq!(ocean.tab_off.a(), 255);
+        assert_eq!(ocean.tab_on.a(), 255);
+
+        assert!(colorhunt_swatches(0).is_none());
+        assert!(colorhunt_swatches(9).is_none());
+        assert_eq!(
+            colorhunt_swatches(10).unwrap()[3],
+            Color32::from_rgb(0x5B, 0xC0, 0xBE)
+        );
+        assert_eq!(
+            colorhunt_swatches(16).unwrap()[0],
+            Color32::from_rgb(0x29, 0x00, 0x01)
+        );
+        assert!(colorhunt_swatches(17).is_none());
     }
 
     #[test]
@@ -473,7 +620,10 @@ mod tests {
         save_appearance(&path, 4, 7).expect("save appearance");
         assert_eq!(load_appearance(&path), (4, 7));
 
-        fs::write(&path, "12,0").expect("write out of range");
+        save_appearance(&path, 16, 12).expect("save colorhunt appearance");
+        assert_eq!(load_appearance(&path), (16, 12));
+
+        fs::write(&path, "17,0").expect("write out of range");
         assert_eq!(load_appearance(&path), (0, -1));
 
         fs::write(&path, "2,-2").expect("write invalid accent");

@@ -1,6 +1,6 @@
 [package]
 name = "lofy-desktop"
-version = "3.2.0"
+version = "3.3.0"
 edition = "2021"
 publish = false
 description = "Pure Rust egui/eframe desktop GUI for LofyDownloader (App.cs + View.xaml)"

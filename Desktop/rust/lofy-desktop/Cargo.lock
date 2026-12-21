@@ -1855,7 +1855,7 @@ dependencies = [
 
 [[package]]
 name = "lofy-desktop"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "arboard",
  "eframe",

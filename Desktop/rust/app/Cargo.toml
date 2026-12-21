@@ -1,6 +1,6 @@
 [package]
 name = "bridge"
-version = "3.2.0"
+version = "3.3.0"
 edition = "2024"
 publish = false
 description = "Pure Rust Chrome Native Messaging host for LofyDownloader (Bridge.exe)"
