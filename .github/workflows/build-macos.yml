@@ -12,7 +12,7 @@ permissions:
 jobs:
   build-macos:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -47,7 +47,9 @@ jobs:
           node --check Extension/worker.js
           node --check Extension/popup.js
           node --check Extension/media.js
+          node --check Extension-Firefox/worker.js
           node -e "const m = require('./Extension/manifest.json'); if (!m.version) process.exit(1); console.log('Extension v' + m.version);"
+          node -e "const m = require('./Extension-Firefox/manifest.json'); if (!m.version || !m.browser_specific_settings?.gecko?.id) process.exit(1); console.log('Firefox Extension v' + m.version + ' (' + m.browser_specific_settings.gecko.id + ')');"
 
       - name: Format, clippy, and test all Rust crates on macOS
         run: |
@@ -68,6 +70,7 @@ jobs:
           path: |
             dist/LofyDownloader-macOS-Universal.dmg
             dist/LofyDownloader-macOS-Universal.zip
+            dist/LofyDownloader-Firefox.xpi
             dist/SHA256SUMS.txt
 
       - name: Publish GitHub Release
@@ -81,13 +84,15 @@ jobs:
             gh release upload "$TAG" \
               dist/LofyDownloader-macOS-Universal.dmg \
               dist/LofyDownloader-macOS-Universal.zip \
+              dist/LofyDownloader-Firefox.xpi \
               dist/SHA256SUMS.txt \
               --clobber
           else
             gh release create "$TAG" \
               dist/LofyDownloader-macOS-Universal.dmg \
               dist/LofyDownloader-macOS-Universal.zip \
+              dist/LofyDownloader-Firefox.xpi \
               dist/SHA256SUMS.txt \
               --title "LofyDownloader macOS ${TAG} (Universal)" \
-              --notes "Universal macOS build (Apple Silicon arm64 + Intel x86_64) matching Windows v${VERSION}. Includes LofyDownloader.app, LofyBridge native messaging host, Chrome extension (v${VERSION}), and Setup-Tools.command. Note: ad-hoc signed; right-click > Open on first launch or run Setup-Tools.command."
+              --notes "Universal macOS build (Apple Silicon arm64 + Intel x86_64) v${VERSION}. Includes LofyDownloader.app with animated Hashira elemental theme effects & 7 ColorHunt dark themes, LofyBridge native messaging host (Chrome/Chromium + Firefox), Chrome & Firefox MV3 extensions (v${VERSION}), LofyDownloader-Firefox.xpi, and Setup-Tools.command. Note: ad-hoc signed; right-click > Open on first launch or run Setup-Tools.command."
           fi

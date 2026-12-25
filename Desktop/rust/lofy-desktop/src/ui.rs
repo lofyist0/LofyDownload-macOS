@@ -13,6 +13,7 @@ use eframe::egui::{
 use lofy_bridge_core::Order;
 use lofy_core::{channel, home_dir, valid_url, CancelToken, Job, ReleaseNote};
 
+use crate::effects::HashiraEffects;
 use crate::runtime::{
     handle_after_update, load_auto_update, load_destination, save_destination, save_updates,
     spawn_update_check, spawn_update_install, DownloadEvent, DownloadManager, UpdateEvent,
@@ -67,6 +68,8 @@ pub struct LofyApp {
     theme: usize,
     accent: i32,
     palette: ThemePalette,
+    effects: HashiraEffects,
+    last_effect_frame: Instant,
     banner_textures: [Option<TextureHandle>; 9],
     portrait_textures: [Option<TextureHandle>; 9],
     waveform: Vec<(f32, f32, f32, f32)>,
@@ -159,6 +162,8 @@ impl LofyApp {
             theme,
             accent,
             palette,
+            effects: HashiraEffects::new(theme),
+            last_effect_frame: Instant::now(),
             banner_textures: std::array::from_fn(|_| None),
             portrait_textures: std::array::from_fn(|_| None),
             waveform: waveform_bars(),
@@ -197,6 +202,7 @@ impl LofyApp {
         self.theme = pick.min(THEME_COUNT - 1);
         self.accent = custom.clamp(-1, (THEME_COUNT - 1) as i32);
         self.palette = compute_palette(self.theme, self.accent);
+        self.effects.set_theme(self.theme);
 
         let mut visuals = ctx.style().visuals.clone();
         visuals.override_text_color = Some(BODY_TEXT_COLOR);
@@ -1749,6 +1755,17 @@ impl eframe::App for LofyApp {
         self.poll_inbox(ctx);
         self.handle_keyboard_and_close(ctx);
 
+        let now = Instant::now();
+        let dt = now
+            .duration_since(self.last_effect_frame)
+            .as_secs_f32()
+            .clamp(0.0, 0.05);
+        self.last_effect_frame = now;
+        let screen_rect = ctx.screen_rect();
+        if self.effects.is_active() {
+            self.effects.step(dt, screen_rect);
+        }
+
         let palette = self.palette;
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(palette.base).inner_margin(Margin {
@@ -1758,6 +1775,11 @@ impl eframe::App for LofyApp {
                 bottom: 0,
             }))
             .show(ctx, |ui| {
+                if self.effects.is_active() {
+                    let fx_painter = ui.painter().with_clip_rect(screen_rect);
+                    self.effects.paint_background(&fx_painter, screen_rect);
+                }
+
                 let avail_rect = ui.available_rect_before_wrap();
                 let max_w = avail_rect.width().min(810.0);
                 let side = ((avail_rect.width() - max_w) * 0.5).max(0.0);
@@ -1778,11 +1800,18 @@ impl eframe::App for LofyApp {
                         }
                     },
                 );
+
+                if self.effects.is_active() {
+                    let fx_painter = ui.painter().with_clip_rect(screen_rect);
+                    self.effects.paint_foreground(&fx_painter, screen_rect);
+                }
             });
 
         self.render_modals(ctx);
 
-        let repaint_ms = if self.downloads.active_count() > 0 || self.checking_updates {
+        let repaint_ms = if self.effects.is_active() && !self.exiting {
+            16
+        } else if self.downloads.active_count() > 0 || self.checking_updates {
             50
         } else {
             300

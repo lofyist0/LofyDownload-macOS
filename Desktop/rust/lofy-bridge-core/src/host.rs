@@ -9,7 +9,7 @@ use crate::appearance::read_appearance;
 use crate::order::Order;
 use crate::protocol::{is_ping_or_appearance, is_version_query, read_frame, write_reply};
 use crate::registry::{install_host, remove_host, DEFAULT_REG_KEYS};
-use crate::ORIGIN_VALUE;
+use crate::{FIREFOX_EXTENSION_ID, ORIGIN_VALUE};
 
 const POLL_ATTEMPTS: usize = 200;
 const POLL_LAUNCH_ITERATION: usize = 6;
@@ -82,7 +82,9 @@ pub fn run_host(
         };
     }
 
-    if args.is_empty() || args[0] != ORIGIN_VALUE {
+    let is_chrome = args.first().is_some_and(|a| a == ORIGIN_VALUE);
+    let is_firefox = args.get(1).is_some_and(|a| a == FIREFOX_EXTENSION_ID);
+    if !is_chrome && !is_firefox {
         return 0;
     }
 
@@ -287,6 +289,55 @@ mod tests {
         let reply = decode_reply(&out);
         assert_eq!(reply["ok"], true);
         assert_eq!(reply["message"], "3.2.0");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn handles_firefox_invocation_args() {
+        let base = std::env::temp_dir().join(format!("lofy-ff-host-test-{}", uuid::Uuid::new_v4()));
+        let desktop = base.join("MacOS");
+        let ext = base.join("Resources").join("Extension");
+        fs::create_dir_all(&desktop).unwrap();
+        fs::create_dir_all(&ext).unwrap();
+        fs::write(desktop.join(desktop_binary_name()), b"").unwrap();
+        fs::write(ext.join("manifest.json"), r#"{"version":"3.3.0"}"#).unwrap();
+
+        let manifest_arg = "/tmp/Mozilla/NativeMessagingHosts/com.lofy.download.json".to_owned();
+
+        let mut wrong_out = Vec::new();
+        run_host(
+            &[manifest_arg.clone(), "wrong@id".to_owned()],
+            &desktop,
+            &mut Cursor::new(frame(br#""ping""#)),
+            &mut wrong_out,
+            &mut |_| {},
+        );
+        assert!(wrong_out.is_empty());
+
+        let mut ping_out = Vec::new();
+        run_host(
+            &[manifest_arg.clone(), FIREFOX_EXTENSION_ID.to_owned()],
+            &desktop,
+            &mut Cursor::new(frame(br#""ping""#)),
+            &mut ping_out,
+            &mut |_| {},
+        );
+        let ping_reply = decode_reply(&ping_out);
+        assert_eq!(ping_reply["ok"], true);
+        assert_eq!(ping_reply["message"], "Bridge connected");
+
+        let mut ver_out = Vec::new();
+        run_host(
+            &[manifest_arg, FIREFOX_EXTENSION_ID.to_owned()],
+            &desktop,
+            &mut Cursor::new(frame(br#"{"type":"version"}"#)),
+            &mut ver_out,
+            &mut |_| {},
+        );
+        let ver_reply = decode_reply(&ver_out);
+        assert_eq!(ver_reply["ok"], true);
+        assert_eq!(ver_reply["message"], "3.3.0");
 
         let _ = fs::remove_dir_all(&base);
     }

@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "LofyDownloader",
+  "version": "3.4.0",
+  "description": "Send videos, music and images to LofyDownloader.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "lofydownloader@lofy.dev",
+      "strict_min_version": "109.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
+  "icons": {
+    "16": "16.png",
+    "32": "32.png",
+    "48": "48.png",
+    "128": "128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "16.png",
+      "32": "32.png",
+      "48": "48.png",
+      "128": "128.png"
+    }
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging",
+    "storage",
+    "webRequest"
+  ],
+  "host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "scripts": [
+      "worker.js"
+    ]
+  },
+  "optional_permissions": [
+    "webNavigation"
+  ]
+}

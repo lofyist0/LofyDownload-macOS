@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>LofyDownloader</title><link rel="stylesheet" href="popup.css"></head><body>
+<header><img src="48.png" width="37" height="37"><h1>Lofy<b>Downloader</b></h1><small id="bridge">Connecting…</small></header><script src="themes.js"></script>
+<main><div class="line"><strong id="site">Current tab</strong><button id="refresh" title="Rescan">↻ Scan</button></div>
+<button id="frames" hidden>Scan embedded players</button><div id="players"></div><div id="items"></div>
+<div id="fallback" hidden><input id="manual" aria-label="TikTok share URL" placeholder="Paste a TikTok link (optional)" autocomplete="off"><div>Share → Copy link → paste here to override detection.</div></div><nav><button>Video</button><button>Audio</button><button>Image</button></nav>
+<label for="format">Output</label><select id="format"></select>
+<button id="send" disabled>↓ Send to LofyDownloader</button>
+<div role="status" id="status"></div></main>
+<footer><label><input type="checkbox" id="always" disabled> Show download buttons automatically on this site</label></footer>
+<script src="popup.js"></script></body></html>
+

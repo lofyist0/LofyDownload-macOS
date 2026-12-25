@@ -221,8 +221,21 @@ function classifyMedia(details, headers, totalBytes) {
   return null;
 }
 
+function addWebRequestListener(eventObj, listener, filter, specs) {
+  try {
+    eventObj.addListener(listener, filter, specs);
+  } catch {
+    eventObj.addListener(
+      listener,
+      filter,
+      specs.filter(s => s !== 'extraHeaders')
+    );
+  }
+}
+
 if (chrome.webRequest?.onBeforeSendHeaders) {
-  chrome.webRequest.onBeforeSendHeaders.addListener(
+  addWebRequestListener(
+    chrome.webRequest.onBeforeSendHeaders,
     details => {
       if (details.tabId < 0 || !details.requestHeaders) return;
       const captured = {};
@@ -240,7 +253,8 @@ if (chrome.webRequest?.onBeforeSendHeaders) {
 }
 
 if (chrome.webRequest?.onHeadersReceived) {
-  chrome.webRequest.onHeadersReceived.addListener(
+  addWebRequestListener(
+    chrome.webRequest.onHeadersReceived,
     details => {
       if (details.tabId < 0) return;
       const reqEntry = reqHeaders.get(details.requestId);
@@ -262,7 +276,7 @@ if (chrome.webRequest?.onHeadersReceived) {
         res: extractResHint(hit.url),
         host: hit.host,
         headers,
-        referrer: headers.Referer || details.initiator || null,
+        referrer: headers.Referer || details.initiator || details.originUrl || details.documentUrl || null,
         ts: Date.now(),
       };
 

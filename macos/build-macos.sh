@@ -42,8 +42,10 @@ chmod +x "$APP/Contents/MacOS/LofyBridge"
 lipo -info "$APP/Contents/MacOS/LofyDownloader"
 lipo -info "$APP/Contents/MacOS/LofyBridge"
 
-echo "=== Copying Chrome Extension v${VERSION} ==="
+echo "=== Copying Chrome & Firefox Extensions v${VERSION} ==="
+mkdir -p "$APP/Contents/Resources/Extension-Firefox"
 cp -R Extension/. "$APP/Contents/Resources/Extension/"
+cp -R Extension-Firefox/. "$APP/Contents/Resources/Extension-Firefox/"
 
 echo "=== Generating AppIcon.icns ==="
 ICONSET="$DIST/AppIcon.iconset"
@@ -148,6 +150,7 @@ PY
 echo "=== Adding Applications link, Extension copy, Setup-Tools.command, and README ==="
 ln -s /Applications "$STAGE/Applications"
 cp -R Extension "$STAGE/Extension"
+cp -R Extension-Firefox "$STAGE/Extension-Firefox"
 
 cat > "$STAGE/Setup-Tools.command" << 'EOF'
 #!/usr/bin/env bash
@@ -210,9 +213,10 @@ EN — Setup:
 4. Load the unpacked Chrome extension from the Extension folder (or Contents/Resources/Extension).
 EOF
 
-echo "=== Packaging DMG and ZIP ==="
+echo "=== Packaging DMG, ZIP, and Firefox XPI ==="
 DMG_NAME="LofyDownloader-macOS-Universal.dmg"
 ZIP_NAME="LofyDownloader-macOS-Universal.zip"
+XPI_NAME="LofyDownloader-Firefox.xpi"
 
 hdiutil create \
   -volname "LofyDownloader" \
@@ -221,9 +225,10 @@ hdiutil create \
   -format UDZO \
   "$DIST/$DMG_NAME"
 
-(cd "$STAGE" && zip -qry "$DIST/$ZIP_NAME" LofyDownloader.app Extension Setup-Tools.command README-macOS.txt)
+(cd "$STAGE" && zip -qry "$DIST/$ZIP_NAME" LofyDownloader.app Extension Extension-Firefox Setup-Tools.command README-macOS.txt)
+(cd "$ROOT/Extension-Firefox" && zip -qry "$DIST/$XPI_NAME" .)
 
-(cd "$DIST" && shasum -a 256 "$DMG_NAME" "$ZIP_NAME" > SHA256SUMS.txt)
+(cd "$DIST" && shasum -a 256 "$DMG_NAME" "$ZIP_NAME" "$XPI_NAME" > SHA256SUMS.txt)
 cat "$DIST/SHA256SUMS.txt"
-ls -lh "$DIST/$DMG_NAME" "$DIST/$ZIP_NAME"
+ls -lh "$DIST/$DMG_NAME" "$DIST/$ZIP_NAME" "$DIST/$XPI_NAME"
 echo "=== macOS build complete ==="

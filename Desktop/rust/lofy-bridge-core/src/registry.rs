@@ -7,7 +7,7 @@ use winreg::enums::HKEY_CURRENT_USER;
 #[cfg(windows)]
 use winreg::RegKey;
 
-use crate::ORIGIN_VALUE;
+use crate::{FIREFOX_EXTENSION_ID, ORIGIN_VALUE};
 
 #[cfg(windows)]
 pub const CHROME_REG_KEY: &str = r"Software\Google\Chrome\NativeMessagingHosts\com.lofy.download";
@@ -21,9 +21,12 @@ pub const CHROME_REG_KEY: &str = "Library/Application Support/Google/Chrome/Nati
 #[cfg(target_os = "macos")]
 pub const CHROMIUM_REG_KEY: &str = "Library/Application Support/Chromium/NativeMessagingHosts";
 #[cfg(target_os = "macos")]
-pub const DEFAULT_REG_KEYS: [&str; 5] = [
+pub const FIREFOX_REG_KEY: &str = "Library/Application Support/Mozilla/NativeMessagingHosts";
+#[cfg(target_os = "macos")]
+pub const DEFAULT_REG_KEYS: [&str; 6] = [
     CHROME_REG_KEY,
     CHROMIUM_REG_KEY,
+    FIREFOX_REG_KEY,
     "Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts",
     "Library/Application Support/Microsoft Edge/NativeMessagingHosts",
     "Library/Application Support/Arc/User Data/NativeMessagingHosts",
@@ -34,7 +37,9 @@ pub const CHROME_REG_KEY: &str = ".config/google-chrome/NativeMessagingHosts";
 #[cfg(all(not(windows), not(target_os = "macos")))]
 pub const CHROMIUM_REG_KEY: &str = ".config/chromium/NativeMessagingHosts";
 #[cfg(all(not(windows), not(target_os = "macos")))]
-pub const DEFAULT_REG_KEYS: [&str; 2] = [CHROME_REG_KEY, CHROMIUM_REG_KEY];
+pub const FIREFOX_REG_KEY: &str = ".mozilla/native-messaging-hosts";
+#[cfg(all(not(windows), not(target_os = "macos")))]
+pub const DEFAULT_REG_KEYS: [&str; 3] = [CHROME_REG_KEY, CHROMIUM_REG_KEY, FIREFOX_REG_KEY];
 
 #[derive(Serialize)]
 struct NativeHostManifest<'a> {
@@ -44,6 +49,17 @@ struct NativeHostManifest<'a> {
     #[serde(rename = "type")]
     host_type: &'static str,
     allowed_origins: [&'a str; 1],
+}
+
+#[cfg(not(windows))]
+#[derive(Serialize)]
+struct FirefoxNativeHostManifest<'a> {
+    name: &'static str,
+    description: &'static str,
+    path: String,
+    #[serde(rename = "type")]
+    host_type: &'static str,
+    allowed_extensions: [&'a str; 1],
 }
 
 #[cfg(not(windows))]
@@ -91,14 +107,23 @@ pub fn install_host(root: &Path, reg_keys: &[&str]) -> Result<(), String> {
 pub fn install_host(root: &Path, reg_keys: &[&str]) -> Result<(), String> {
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     let bridge_bin = bridge_binary_path(root);
-    let manifest = NativeHostManifest {
+    let chrome_manifest = NativeHostManifest {
         name: "com.lofy.download",
         description: "LofyDownloader desktop bridge",
         path: bridge_bin.to_string_lossy().into_owned(),
         host_type: "stdio",
         allowed_origins: [ORIGIN_VALUE],
     };
-    let json = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
+    let chrome_json = serde_json::to_string_pretty(&chrome_manifest).map_err(|e| e.to_string())?;
+    let firefox_manifest = FirefoxNativeHostManifest {
+        name: "com.lofy.download",
+        description: "LofyDownloader desktop bridge",
+        path: bridge_bin.to_string_lossy().into_owned(),
+        host_type: "stdio",
+        allowed_extensions: [FIREFOX_EXTENSION_ID],
+    };
+    let firefox_json =
+        serde_json::to_string_pretty(&firefox_manifest).map_err(|e| e.to_string())?;
 
     for target in reg_keys {
         let target_path = Path::new(target);
@@ -110,7 +135,9 @@ pub fn install_host(root: &Path, reg_keys: &[&str]) -> Result<(), String> {
         } else {
             return Err("HOME environment variable is not set.".to_owned());
         };
-        let is_primary = *target == CHROME_REG_KEY || is_abs;
+        let is_firefox =
+            *target == FIREFOX_REG_KEY || target.to_ascii_lowercase().contains("mozilla");
+        let is_primary = *target == CHROME_REG_KEY || *target == FIREFOX_REG_KEY || is_abs;
         let browser_dir_exists = host_dir.parent().is_some_and(Path::exists);
         if !is_primary && !browser_dir_exists {
             continue;
@@ -118,7 +145,12 @@ pub fn install_host(root: &Path, reg_keys: &[&str]) -> Result<(), String> {
         fs::create_dir_all(&host_dir)
             .map_err(|e| format!("Failed to create {}: {e}", host_dir.display()))?;
         let manifest_path = host_dir.join("com.lofy.download.json");
-        fs::write(&manifest_path, json.as_bytes())
+        let payload = if is_firefox {
+            &firefox_json
+        } else {
+            &chrome_json
+        };
+        fs::write(&manifest_path, payload.as_bytes())
             .map_err(|e| format!("Failed to write {}: {e}", manifest_path.display()))?;
     }
     Ok(())
@@ -241,6 +273,39 @@ mod tests {
             app_root.join("LofyBridge").to_string_lossy()
         );
         assert_eq!(val["allowed_origins"][0].as_str().unwrap(), ORIGIN_VALUE);
+
+        remove_host(&app_root, &[&host_dir_str]).expect("remove_host");
+        assert!(!manifest_path.exists());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn install_and_remove_isolated_firefox_native_host() {
+        let uuid = uuid::Uuid::new_v4();
+        let base = std::env::temp_dir().join(format!("lofy-ff-reg-test-{uuid}"));
+        let app_root = base.join("MacOS");
+        let hosts_dir = base.join("Mozilla").join("NativeMessagingHosts");
+        fs::create_dir_all(&app_root).expect("create app_root");
+        fs::write(app_root.join("LofyBridge"), b"").expect("create fake bridge");
+
+        let host_dir_str = hosts_dir.to_string_lossy().into_owned();
+        install_host(&app_root, &[&host_dir_str]).expect("install_host");
+
+        let manifest_path = hosts_dir.join("com.lofy.download.json");
+        assert!(manifest_path.exists());
+        let raw = fs::read_to_string(&manifest_path).expect("read manifest");
+        let val: serde_json::Value = serde_json::from_str(&raw).expect("parse manifest");
+        assert_eq!(
+            val["path"].as_str().unwrap(),
+            app_root.join("LofyBridge").to_string_lossy()
+        );
+        assert_eq!(
+            val["allowed_extensions"][0].as_str().unwrap(),
+            FIREFOX_EXTENSION_ID
+        );
+        assert!(val.get("allowed_origins").is_none());
 
         remove_host(&app_root, &[&host_dir_str]).expect("remove_host");
         assert!(!manifest_path.exists());
