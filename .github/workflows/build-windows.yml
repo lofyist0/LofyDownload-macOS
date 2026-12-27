@@ -1,0 +1,165 @@
+name: Build LofyDownloader Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust stable (x86_64-pc-windows-msvc)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt,clippy
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Cache Cargo registry and builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            Desktop/rust/app/target
+            Desktop/rust/lofy-bridge-core/target
+            Desktop/rust/lofy-core/target
+            Desktop/rust/lofy-desktop/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Check JS syntax and manifests
+        shell: bash
+        run: |
+          node --check Extension/worker.js
+          node --check Extension/popup.js
+          node --check Extension/media.js
+          node --check Extension-Firefox/worker.js
+          node -e "const m = require('./Extension/manifest.json'); if (!m.version) process.exit(1); console.log('Extension v' + m.version);"
+          node -e "const m = require('./Extension-Firefox/manifest.json'); if (!m.version || !m.browser_specific_settings?.gecko?.id) process.exit(1); console.log('Firefox Extension v' + m.version + ' (' + m.browser_specific_settings.gecko.id + ')');"
+
+      - name: Format, clippy, and test all Rust crates on Windows
+        shell: bash
+        run: |
+          for crate in lofy-bridge-core lofy-core app lofy-desktop; do
+            echo "=== $crate ==="
+            (cd "Desktop/rust/$crate" && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test)
+          done
+
+      - name: Build Windows x64 release binaries
+        shell: bash
+        run: |
+          (cd Desktop/rust/app && cargo build --release)
+          (cd Desktop/rust/lofy-desktop && cargo build --release)
+
+      - name: Stage files and build Inno Setup installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content -Raw 'Extension/manifest.json' | ConvertFrom-Json).version
+          Write-Host "=== Packaging LofyDownloader Windows x64 v$version ==="
+
+          if (Test-Path 'dist-win') { Remove-Item -Recurse -Force 'dist-win' }
+          New-Item -ItemType Directory -Force -Path 'dist-win/stage' | Out-Null
+
+          Copy-Item 'Desktop/rust/lofy-desktop/target/release/LofyDownloader.exe' 'dist-win/stage/LofyDownloader.exe'
+          Copy-Item 'Desktop/rust/app/target/release/bridge.exe' 'dist-win/stage/Bridge.exe'
+          Copy-Item 'windows/Connect.cmd' 'dist-win/stage/Connect.cmd'
+          Copy-Item 'windows/Setup-Tools.cmd' 'dist-win/stage/Setup-Tools.cmd'
+          Copy-Item -Recurse 'Extension' 'dist-win/stage/Extension'
+          Copy-Item -Recurse 'Extension-Firefox' 'dist-win/stage/Extension-Firefox'
+
+          $xpiZip = 'dist-win/stage/LofyDownloader-Firefox.zip'
+          $xpiOut = 'dist-win/stage/LofyDownloader-Firefox.xpi'
+          Compress-Archive -Path 'Extension-Firefox/*' -DestinationPath $xpiZip -Force
+          Move-Item -Force $xpiZip $xpiOut
+
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $candidates = @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+            )
+            $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $found) {
+              choco install innosetup -y --no-progress
+              $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            }
+            if (-not $found) { throw 'Inno Setup 6 (ISCC.exe) not found.' }
+            $isccPath = $found
+          } else {
+            $isccPath = $iscc.Source
+          }
+
+          & $isccPath "/DAppVersion=$version" 'windows/LofyDownloader.iss'
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          Get-ChildItem 'dist-win/LofyDownload-Setup.exe' | Format-Table Name, Length
+
+      - name: Sign lofy.json and self-verify
+        env:
+          LOFY_RELEASE_PRIVATE_KEY: ${{ secrets.LOFY_RELEASE_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const assert = require('node:assert/strict');
+
+          const privKey = process.env.LOFY_RELEASE_PRIVATE_KEY;
+          if (!privKey || !privKey.includes('PRIVATE KEY')) {
+            throw new Error('Missing LOFY_RELEASE_PRIVATE_KEY secret.');
+          }
+
+          const channelRs = fs.readFileSync('Desktop/rust/lofy-core/src/channel.rs', 'utf8');
+          const version = channelRs.match(/pub const VERSION: &str = "([^"]+)";/)?.[1];
+          const notesMatch = channelRs.match(/pub const NOTES: &str =\s*"([^"]+)";/s);
+          const notes = notesMatch?.[1];
+          const xmlKey = channelRs.match(/pub const KEY: &str = "([^"]+)";/)?.[1];
+          assert(version && notes && xmlKey, 'Failed to parse channel.rs');
+
+          const exePath = 'dist-win/LofyDownload-Setup.exe';
+          const exe = fs.readFileSync(exePath);
+          const sha256 = crypto.createHash('sha256').update(exe).digest('hex');
+          const payload = ['LofyDownload/Windows/x64', version, sha256, notes].join('\n');
+          const signature = crypto.sign('RSA-SHA256', Buffer.from(payload), privKey).toString('base64');
+
+          // Self-verify against channel.rs embedded XML RSA public key
+          const modB64 = xmlKey.match(/<Modulus>([^<]+)<\/Modulus>/)?.[1];
+          const expB64 = xmlKey.match(/<Exponent>([^<]+)<\/Exponent>/)?.[1];
+          assert(modB64 && expB64, 'Invalid XML RSA key');
+          const toB64Url = b64 => b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+          const pubKey = crypto.createPublicKey({
+            key: { kty: 'RSA', n: toB64Url(modB64), e: toB64Url(expB64) },
+            format: 'jwk',
+          });
+          assert(
+            crypto.verify('RSA-SHA256', Buffer.from(payload), pubKey, Buffer.from(signature, 'base64')),
+            'Self-verification failed!'
+          );
+
+          const json = JSON.stringify({ version, sha256, notes, signature });
+          fs.writeFileSync('dist-win/lofy.json', json);
+          console.log('Signed and verified Windows v' + version + ' sha256=' + sha256);
+          NODE
+
+      - name: Upload Windows build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LofyDownloader-Windows-x64
+          path: |
+            dist-win/LofyDownload-Setup.exe
+            dist-win/lofy.json

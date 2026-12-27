@@ -14,7 +14,9 @@ pub const CHROME_REG_KEY: &str = r"Software\Google\Chrome\NativeMessagingHosts\c
 #[cfg(windows)]
 pub const CHROMIUM_REG_KEY: &str = r"Software\Chromium\NativeMessagingHosts\com.lofy.download";
 #[cfg(windows)]
-pub const DEFAULT_REG_KEYS: [&str; 2] = [CHROME_REG_KEY, CHROMIUM_REG_KEY];
+pub const FIREFOX_REG_KEY: &str = r"Software\Mozilla\NativeMessagingHosts\com.lofy.download";
+#[cfg(windows)]
+pub const DEFAULT_REG_KEYS: [&str; 3] = [CHROME_REG_KEY, CHROMIUM_REG_KEY, FIREFOX_REG_KEY];
 
 #[cfg(target_os = "macos")]
 pub const CHROME_REG_KEY: &str = "Library/Application Support/Google/Chrome/NativeMessagingHosts";
@@ -51,7 +53,6 @@ struct NativeHostManifest<'a> {
     allowed_origins: [&'a str; 1],
 }
 
-#[cfg(not(windows))]
 #[derive(Serialize)]
 struct FirefoxNativeHostManifest<'a> {
     name: &'static str,
@@ -76,27 +77,48 @@ fn bridge_binary_path(root: &Path) -> std::path::PathBuf {
 }
 
 #[cfg(windows)]
-/// Writes `com.lofy.download.json` under `root` and registers each HKCU subkey in `reg_keys`.
+/// Writes Chrome & Firefox native messaging manifests under `root` and registers each HKCU subkey in `reg_keys`.
 pub fn install_host(root: &Path, reg_keys: &[&str]) -> Result<(), String> {
     let manifest_path = root.join("com.lofy.download.json");
+    let firefox_manifest_path = root.join("com.lofy.download.firefox.json");
     let bridge_exe = root.join("Bridge.exe");
-    let manifest = NativeHostManifest {
+    let bridge_str = bridge_exe.to_string_lossy().into_owned();
+
+    let chrome_manifest = NativeHostManifest {
         name: "com.lofy.download",
         description: "LofyDownloader desktop bridge",
-        path: bridge_exe.to_string_lossy().into_owned(),
+        path: bridge_str.clone(),
         host_type: "stdio",
         allowed_origins: [ORIGIN_VALUE],
     };
-    let json = serde_json::to_string(&manifest).map_err(|e| e.to_string())?;
-    fs::write(&manifest_path, json.as_bytes()).map_err(|e| e.to_string())?;
+    let chrome_json = serde_json::to_string(&chrome_manifest).map_err(|e| e.to_string())?;
+    fs::write(&manifest_path, chrome_json.as_bytes()).map_err(|e| e.to_string())?;
+
+    let firefox_manifest = FirefoxNativeHostManifest {
+        name: "com.lofy.download",
+        description: "LofyDownloader desktop bridge",
+        path: bridge_str,
+        host_type: "stdio",
+        allowed_extensions: [FIREFOX_EXTENSION_ID],
+    };
+    let firefox_json = serde_json::to_string(&firefox_manifest).map_err(|e| e.to_string())?;
+    fs::write(&firefox_manifest_path, firefox_json.as_bytes()).map_err(|e| e.to_string())?;
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let manifest_str = manifest_path.to_string_lossy().into_owned();
+    let chrome_str = manifest_path.to_string_lossy().into_owned();
+    let firefox_str = firefox_manifest_path.to_string_lossy().into_owned();
     for key_path in reg_keys {
+        let is_firefox =
+            *key_path == FIREFOX_REG_KEY || key_path.to_ascii_lowercase().contains("mozilla");
+        let target_manifest = if is_firefox {
+            &firefox_str
+        } else {
+            &chrome_str
+        };
         let (key, _) = hkcu
             .create_subkey(key_path)
             .map_err(|e| format!("Failed to create registry key {key_path}: {e}"))?;
-        key.set_value("", &manifest_str)
+        key.set_value("", target_manifest)
             .map_err(|e| format!("Failed to write registry value {key_path}: {e}"))?;
     }
     Ok(())
@@ -157,10 +179,12 @@ pub fn install_host(root: &Path, reg_keys: &[&str]) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-/// Removes matching HKCU subkeys in `reg_keys` and deletes `com.lofy.download.json` under `root`.
+/// Removes matching HKCU subkeys in `reg_keys` and deletes native messaging manifests under `root`.
 pub fn remove_host(root: &Path, reg_keys: &[&str]) -> Result<(), String> {
     let manifest_path = root.join("com.lofy.download.json");
+    let firefox_manifest_path = root.join("com.lofy.download.firefox.json");
     let manifest_str = manifest_path.to_string_lossy();
+    let firefox_manifest_str = firefox_manifest_path.to_string_lossy();
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
 
     for key_path in reg_keys {
@@ -169,9 +193,10 @@ pub fn remove_host(root: &Path, reg_keys: &[&str]) -> Result<(), String> {
         };
         let current: Result<String, _> = existing.get_value("");
         drop(existing);
-        let matches = current
-            .ok()
-            .is_some_and(|val| val.eq_ignore_ascii_case(&manifest_str));
+        let matches = current.ok().is_some_and(|val| {
+            val.eq_ignore_ascii_case(&manifest_str)
+                || val.eq_ignore_ascii_case(&firefox_manifest_str)
+        });
         if matches {
             let _ = hkcu.delete_subkey(key_path);
         }
@@ -179,6 +204,9 @@ pub fn remove_host(root: &Path, reg_keys: &[&str]) -> Result<(), String> {
 
     if manifest_path.exists() {
         fs::remove_file(&manifest_path).map_err(|e| e.to_string())?;
+    }
+    if firefox_manifest_path.exists() {
+        fs::remove_file(&firefox_manifest_path).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
